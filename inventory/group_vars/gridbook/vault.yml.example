@@ -1,0 +1,2 @@
+# Copier en inventory/group_vars/gridbook/vault.yml puis : ansible-vault encrypt inventory/group_vars/gridbook/vault.yml
+vault_cf_dns_api_token: ""      # jeton Cloudflare (Zone DNS : modification) pour Let's Encrypt

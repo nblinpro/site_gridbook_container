@@ -1,0 +1,104 @@
+# {{ ansible_managed }}
+# GridBook {{ app_env }}, release {{ ansistrano_release_version }} (branche {{ gridbook_branch }}).
+# Les variables ${...} viennent de .env (lien vers shared/.env, commun à toutes les releases).
+name: {{ gridbook_project }}
+
+services:
+  backend:
+    # Une image par release : un rollback relance l'image de la release précédente, sans la reconstruire
+    image: gridbook-backend:{{ app_env }}-{{ ansistrano_release_version }}
+    build:
+      context: ./backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL manquante}
+      DATABASE_URL_SECOURS: ${DATABASE_URL_SECOURS:-}
+      DB_HEALTHCHECK_SECONDS: ${DB_HEALTHCHECK_SECONDS:-10}
+      DB_FAILOVER_AFTER: ${DB_FAILOVER_AFTER:-3}
+      CORS_ORIGINS: ${CORS_ORIGINS}
+      FRONTEND_URL: ${FRONTEND_URL}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY manquante}
+      COOKIE_NAME: ${COOKIE_NAME}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      TEST_USER_EMAIL: ${TEST_USER_EMAIL:-}
+      TEST_USER_USERNAME: ${TEST_USER_USERNAME:-joueur}
+      TEST_USER_PASSWORD: ${TEST_USER_PASSWORD:-}
+      # Synchro des API et règlement des paris : une seule VM ({{ 'celle-ci' if gridbook_sync | bool else 'pas celle-ci' }})
+      SYNC_ON_STARTUP: "{{ 'true' if gridbook_sync | bool else 'false' }}"
+      SYNC_INTERVAL_HOURS: ${SYNC_INTERVAL_HOURS:-0.5}
+      ENABLE_API_DOCS: ${ENABLE_API_DOCS:-false}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      OPENF1_USERNAME: ${OPENF1_USERNAME:-}
+      OPENF1_PASSWORD: ${OPENF1_PASSWORD:-}
+    # Aucun port publié : seul nginx (même stack) joint le backend
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - api_cache:/app/data/cache
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  frontend:
+    image: gridbook-frontend:{{ app_env }}-{{ ansistrano_release_version }}
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: /api
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - default
+      - proxy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
+      - "traefik.http.routers.gridbook-{{ app_env }}.rule=Host(`{{ app_host }}`)"
+      - "traefik.http.routers.gridbook-{{ app_env }}.entrypoints=web"
+      - "traefik.http.routers.gridbook-{{ app_env }}.service=gridbook-{{ app_env }}"
+      - "traefik.http.routers.gridbook-{{ app_env }}-tls.rule=Host(`{{ app_host }}`)"
+      - "traefik.http.routers.gridbook-{{ app_env }}-tls.entrypoints=websecure"
+      - "traefik.http.routers.gridbook-{{ app_env }}-tls.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.gridbook-{{ app_env }}-tls.service=gridbook-{{ app_env }}"
+      - "traefik.http.services.gridbook-{{ app_env }}.loadbalancer.server.port=8080"
+      - "gridbook.release={{ ansistrano_release_version }}"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  # Créé par la stack Traefik de la VM (playbooks/traefik.yml)
+  proxy:
+    external: true
+
+volumes:
+  # Gardé d'une release à l'autre
+  api_cache:

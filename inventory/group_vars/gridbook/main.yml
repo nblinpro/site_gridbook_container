@@ -1,0 +1,21 @@
+# Réglages communs aux deux VM
+gridbook_root: /opt/gridbook
+# Dépôt du site, cloné par chaque VM (clé de déploiement GitHub en lecture seule)
+gridbook_git_repo: git@github.com:DevGridbook/GridBook.git
+# Clé privée de déploiement sur la machine qui lance Ansible (vide = clé SSH de la VM)
+gridbook_git_identity_key: ""
+# Projet et fichier compose du site : toujours nommés explicitement, pour ne jamais lancer
+# le docker-compose.yml du dépôt GridBook (qui porte le nom « gridbook_new » de la stack dev)
+gridbook_project: "gridbook_{{ app_env }}"
+gridbook_compose_file: gridbook.compose.yml
+# Releases gardées par VM (et donc rollbacks possibles sans reconstruire)
+gridbook_keep_releases: 5
+# Délai pour qu'une release devienne saine (secondes)
+gridbook_wait_timeout: 300
+
+# Traefik
+haproxy_ips:
+  - 192.168.10.1                # adresse d'OPNsense / HAProxy vue par les VM
+acme_email: admin@visioninfo.fr
+metrics_bind: 0.0.0.0           # port 8082 (Prometheus), à filtrer pour la VM Monitoring
+cf_dns_api_token: "{{ vault_cf_dns_api_token | default('') }}"

@@ -1,0 +1,26 @@
+# Supprime les images des releases qu'ansistrano a effacées (garde celles des releases restantes,
+# pour que les rollbacks n'aient rien à reconstruire).
+- name: GRIDBOOK | Releases restantes
+  ansible.builtin.find:
+    paths: "{{ ansistrano_releases_path }}"
+    file_type: directory
+  register: gridbook_kept
+
+- name: GRIDBOOK | Images GridBook de l'environnement
+  ansible.builtin.command:
+    cmd: >-
+      docker image ls --format {% raw %}'{{.Repository}}:{{.Tag}}'{% endraw %}
+      --filter reference=gridbook-backend:{{ app_env }}-*
+      --filter reference=gridbook-frontend:{{ app_env }}-*
+  register: gridbook_images
+  changed_when: false
+
+- name: GRIDBOOK | Suppression des images des releases supprimées
+  ansible.builtin.command:
+    cmd: docker image rm {{ item }}
+  loop: >-
+    {{ gridbook_images.stdout_lines
+       | reject('search', ':' ~ app_env ~ '-(' ~ (gridbook_kept.files | map(attribute='path') | map('basename') | join('|')) ~ ')$')
+       | list }}
+  changed_when: true
+  failed_when: false

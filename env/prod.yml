@@ -1,0 +1,7 @@
+# Production : branche main
+gridbook_branch: main
+app_host: gridbook.visioninfo.fr
+cookie_name: gridbook_session
+admin_email: admin@gridbook.fr
+# Pas de compte de test en production
+test_user_email: ""

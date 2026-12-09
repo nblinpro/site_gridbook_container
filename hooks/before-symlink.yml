@@ -1,0 +1,7 @@
+# Construire les images AVANT de basculer « current » : si la construction échoue, ansistrano
+# supprime la release et le site continue de tourner sur la précédente.
+- name: GRIDBOOK | Construction des images de la release
+  ansible.builtin.command:
+    cmd: docker compose -p {{ gridbook_project }} -f {{ gridbook_compose_file }} build
+    chdir: "{{ ansistrano_release_path }}"
+  changed_when: true

@@ -1,0 +1,22 @@
+# Revient à la release précédente (ou à une release donnée) sur VM1 puis VM2.
+#   ansible-playbook playbooks/rollback.yml -e app_env=prod
+#   ansible-playbook playbooks/rollback.yml -e app_env=prod -e release=20261209140501Z
+- name: Rollback GridBook {{ app_env }}
+  hosts: gridbook
+  serial: 1
+  max_fail_percentage: 0
+  vars:
+    ansistrano_deploy_to: "{{ gridbook_root }}/{{ app_env }}"
+    ansistrano_rollback_to_release: "{{ release | default('') }}"
+    # La release quittée est supprimée : deux rollbacks de suite reculent de deux releases
+    ansistrano_remove_rolled_back: true
+    ansistrano_allow_anonymous_stats: false
+    ansistrano_rollback_after_symlink_tasks_file: "{{ playbook_dir }}/../hooks/rollback-after-symlink.yml"
+  pre_tasks:
+    - name: GRIDBOOK | Environnement demandé
+      ansible.builtin.assert:
+        that: app_env | default('') in ['prod', 'recette']
+        fail_msg: "Préciser l'environnement : -e app_env=prod ou -e app_env=recette"
+        quiet: true
+  roles:
+    - ansistrano.rollback
