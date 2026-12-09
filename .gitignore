@@ -1,30 +1,8 @@
-# F1_FANTASY
-venv/
-.venv/
-__pycache__/
-*.pyc
+# Secrets en clair : à chiffrer avec ansible-vault avant de les versionner (puis retirer ces lignes)
+env/*.vault.yml
+inventory/group_vars/gridbook/vault.yml
+# Rôles et collections installés par ansible-galaxy install -r requirements.yml
+roles/
+collections/
 .env
-
-# Frontend
-f1_fantasy/frontend/node_modules/
-f1_fantasy/frontend/dist/
-f1_fantasy/frontend/.env
-
-# Backend (Python/FastAPI)
-f1_fantasy/backend/__pycache__/
-f1_fantasy/backend/venv/
-f1_fantasy/backend/.env
-*.db
-*.pyc
-
-# Divers
-.DS_Store
-gh_2.44.1_linux_amd64.deb
-*.bak
-
-# Gridbook_new
-node_modules/
-frontend/dist/
-e2e/screenshots/
-e2e/node_modules/
-backups/
+*.retry

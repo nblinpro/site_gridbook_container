@@ -1,0 +1,6 @@
+# Recette : branche staging
+gridbook_branch: staging
+app_host: rec-gridbook.visioninfo.fr
+cookie_name: gridbook_rec_session
+admin_email: admin@gridbook.fr
+test_user_email: joueur@gridbook.fr

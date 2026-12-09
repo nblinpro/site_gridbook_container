@@ -1,0 +1,9 @@
+# ansible-galaxy install -r requirements.yml
+roles:
+  - name: ansistrano.deploy
+    version: 4.4.0
+  - name: ansistrano.rollback
+    version: 4.0.1
+collections:
+  - name: community.docker
+    version: 5.4.1

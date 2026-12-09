@@ -1,0 +1,35 @@
+# Traefik sur chaque VM (une fois, puis à chaque changement de sa configuration).
+#   ansible-playbook playbooks/traefik.yml
+- name: Traefik
+  hosts: gridbook
+  serial: 1
+  tasks:
+    - name: GRIDBOOK | Dossier Traefik
+      ansible.builtin.file:
+        path: "{{ gridbook_root }}/traefik"
+        state: directory
+        owner: "{{ ansible_user | default(omit) }}"
+        mode: "0750"
+      become: true
+
+    - name: GRIDBOOK | docker-compose.yml de Traefik
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../files/traefik-compose.yml"
+        dest: "{{ gridbook_root }}/traefik/docker-compose.yml"
+        mode: "0644"
+
+    - name: GRIDBOOK | .env de Traefik
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../templates/traefik.env.j2"
+        dest: "{{ gridbook_root }}/traefik/.env"
+        mode: "0600"
+
+    - name: GRIDBOOK | Démarrage de Traefik
+      community.docker.docker_compose_v2:
+        project_src: "{{ gridbook_root }}/traefik"
+        project_name: traefik
+        files: [docker-compose.yml]
+        state: present
+        remove_orphans: true
+        wait: true
+        wait_timeout: 120

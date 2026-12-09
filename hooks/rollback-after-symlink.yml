@@ -1,0 +1,11 @@
+# Après le changement de « current » par ansistrano.rollback : relance la release visée.
+# Son image existe encore (gardée par after-cleanup), donc rien n'est reconstruit.
+- name: GRIDBOOK | Redémarrage sur la release {{ ansistrano_rollback_release_version }}
+  community.docker.docker_compose_v2:
+    project_src: "{{ ansistrano_deploy_to }}/{{ ansistrano_current_dir }}"
+    project_name: "{{ gridbook_project }}"
+    files: ["{{ gridbook_compose_file }}"]
+    state: present
+    remove_orphans: true
+    wait: true
+    wait_timeout: "{{ gridbook_wait_timeout }}"

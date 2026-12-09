@@ -1,0 +1,69 @@
+# Déploie une release du site sur VM1 puis VM2 (une VM à la fois).
+#   ansible-playbook playbooks/deploy.yml -e app_env=recette
+#   ansible-playbook playbooks/deploy.yml -e app_env=prod --limit vm1
+- name: Numéro de release commun aux deux VM
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: GRIDBOOK | Environnement demandé
+      ansible.builtin.assert:
+        that: app_env | default('') in ['prod', 'recette']
+        fail_msg: "Préciser l'environnement : -e app_env=prod ou -e app_env=recette"
+        quiet: true
+
+    - name: GRIDBOOK | Numéro de release (date UTC)
+      ansible.builtin.set_fact:
+        gridbook_release: "{{ lookup('pipe', 'date -u +%Y%m%d%H%M%SZ') }}"
+
+- name: Déploiement GridBook {{ app_env }}
+  hosts: gridbook
+  # Une VM à la fois : si VM1 échoue, VM2 n'est pas touchée et HAProxy continue de l'utiliser
+  serial: 1
+  max_fail_percentage: 0
+  vars_files:
+    - "../env/{{ app_env }}.yml"
+    - "../env/{{ app_env }}.vault.yml"
+  vars:
+    ansistrano_release_version: "{{ hostvars['localhost'].gridbook_release }}"
+    ansistrano_deploy_to: "{{ gridbook_root }}/{{ app_env }}"
+    ansistrano_keep_releases: "{{ gridbook_keep_releases }}"
+    ansistrano_deploy_via: git
+    ansistrano_git_repo: "{{ gridbook_git_repo }}"
+    ansistrano_git_branch: "{{ gridbook_branch }}"
+    ansistrano_git_identity_key_path: "{{ gridbook_git_identity_key | default('') }}"
+    ansistrano_shared_files:
+      - .env
+    ansistrano_allow_anonymous_stats: false
+    ansistrano_after_setup_tasks_file: "{{ playbook_dir }}/../hooks/after-setup.yml"
+    ansistrano_after_update_code_tasks_file: "{{ playbook_dir }}/../hooks/after-update-code.yml"
+    ansistrano_before_symlink_tasks_file: "{{ playbook_dir }}/../hooks/before-symlink.yml"
+    ansistrano_after_symlink_tasks_file: "{{ playbook_dir }}/../hooks/after-symlink.yml"
+    ansistrano_after_cleanup_tasks_file: "{{ playbook_dir }}/../hooks/after-cleanup.yml"
+  pre_tasks:
+    - name: GRIDBOOK | git et rsync (utilisés par ansistrano)
+      ansible.builtin.apt:
+        name: [git, rsync]
+        update_cache: true
+        cache_valid_time: 86400
+      become: true
+      when: ansible_os_family == "Debian"
+
+    - name: GRIDBOOK | git et rsync (autres systèmes)
+      ansible.builtin.package:
+        name: [git, rsync]
+      become: true
+      when: ansible_os_family != "Debian"
+
+    - name: GRIDBOOK | Dossier de l'environnement
+      ansible.builtin.file:
+        path: "{{ ansistrano_deploy_to }}"
+        state: directory
+        owner: "{{ ansible_user | default(omit) }}"
+        mode: "0750"
+      become: true
+  roles:
+    - ansistrano.deploy
+  post_tasks:
+    - name: GRIDBOOK | Release en service
+      ansible.builtin.debug:
+        msg: "{{ app_env }} sur {{ inventory_hostname }} : release {{ ansistrano_release_version }} (branche {{ gridbook_branch }})"

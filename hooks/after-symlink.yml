@@ -1,0 +1,52 @@
+# Démarre la release (current). Si elle n'est pas saine, retour automatique à la release
+# précédente, puis échec : avec serial: 1, la VM suivante n'est pas touchée.
+- name: GRIDBOOK | Démarrage de la release et attente de l'état sain
+  block:
+    - name: GRIDBOOK | docker compose up (release {{ ansistrano_release_version }})
+      community.docker.docker_compose_v2: &compose_up
+        project_src: "{{ ansistrano_deploy_to }}/{{ ansistrano_current_dir }}"
+        project_name: "{{ gridbook_project }}"
+        files: ["{{ gridbook_compose_file }}"]
+        state: present
+        remove_orphans: true
+        wait: true
+        wait_timeout: "{{ gridbook_wait_timeout }}"
+
+  rescue:
+    - name: GRIDBOOK | Releases présentes
+      ansible.builtin.find:
+        paths: "{{ ansistrano_releases_path }}"
+        file_type: directory
+      register: gridbook_releases
+
+    - name: GRIDBOOK | Release précédente
+      ansible.builtin.set_fact:
+        gridbook_previous: >-
+          {{ gridbook_releases.files | map(attribute='path') | map('basename')
+             | reject('equalto', ansistrano_release_version) | sort | last | default('') }}
+
+    - name: GRIDBOOK | Retour automatique sur la release {{ gridbook_previous }}
+      when: gridbook_previous | length > 0
+      block:
+        - name: GRIDBOOK | current -> release précédente
+          ansible.builtin.file:
+            src: "{{ ansistrano_releases_path }}/{{ gridbook_previous }}"
+            dest: "{{ ansistrano_deploy_to }}/{{ ansistrano_current_dir }}"
+            state: link
+            force: true
+
+        - name: GRIDBOOK | Redémarrage de la release précédente
+          community.docker.docker_compose_v2: *compose_up
+
+        - name: GRIDBOOK | Suppression de la release en échec
+          ansible.builtin.file:
+            path: "{{ ansistrano_release_path }}"
+            state: absent
+
+    - name: GRIDBOOK | Échec du déploiement
+      ansible.builtin.fail:
+        msg: >-
+          La release {{ ansistrano_release_version }} n'est pas repartie saine sur {{ inventory_hostname }}.
+          {{ ('Retour fait sur la release ' ~ gridbook_previous ~ '.') if gridbook_previous | length > 0
+             else 'Pas de release précédente : le site est arrêté sur cette VM.' }}
+          Journaux : docker compose -p gridbook_{{ app_env }} logs

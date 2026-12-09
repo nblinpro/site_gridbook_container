@@ -1,0 +1,68 @@
+# Traefik d'une VM : reçoit le trafic d'OPNsense / HAProxy (PROXY protocol) sur 80 et 443,
+# et l'envoie au bon site selon le nom de domaine (prod ou recette de cette VM).
+# Configuration entièrement en arguments : rien à copier sur la VM (déploiement par SSH).
+name: traefik
+
+services:
+  traefik:
+    # Version figée : Traefik 3.1 et antérieurs ne fonctionnent pas avec Docker 29
+    image: traefik:v3.7.14
+    restart: unless-stopped
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=proxy
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      # Adresse réelle du visiteur : HAProxy l'envoie en PROXY protocol. Seules les adresses de
+      # HAPROXY_IPS sont crues ; tout le reste est servi sans en tenir compte.
+      - --entrypoints.web.proxyprotocol.trustedips=${HAPROXY_IPS:?HAPROXY_IPS manquante dans env/traefik.env}
+      - --entrypoints.websecure.proxyprotocol.trustedips=${HAPROXY_IPS}
+      # Métriques Prometheus et test de vie (/ping), lus par la VM Monitoring
+      - --entrypoints.metrics.address=:8082
+      - --metrics.prometheus=true
+      - --metrics.prometheus.entrypoint=metrics
+      - --ping=true
+      - --ping.entrypoint=metrics
+      # Certificats Let's Encrypt par défi DNS Cloudflare : marche sur les deux VM en même temps,
+      # sans dépendre de la VM vers laquelle HAProxy envoie la requête de validation.
+      - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:-admin@visioninfo.fr}
+      - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
+      - --certificatesresolvers.letsencrypt.acme.dnschallenge.provider=cloudflare
+      - --certificatesresolvers.letsencrypt.acme.dnschallenge.resolvers=1.1.1.1:53,1.0.0.1:53
+      # Journaux JSON sur la sortie standard, pour Loki
+      - --log.level=INFO
+      - --log.format=json
+      - --accesslog=true
+      - --accesslog.format=json
+      - --accesslog.fields.headers.defaultmode=drop
+      - --global.checknewversion=false
+      - --global.sendanonymoususage=false
+    environment:
+      # Jeton d'API Cloudflare (Zone DNS : modification). Vide = pas de certificat (HTTP seul).
+      CF_DNS_API_TOKEN: ${CF_DNS_API_TOKEN:-}
+    ports:
+      - "80:80"
+      - "443:443"
+      # À n'ouvrir qu'à la VM Monitoring (pare-feu de la VM ou d'OPNsense)
+      - "${METRICS_BIND:-0.0.0.0}:8082:8082"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - letsencrypt:/letsencrypt
+    networks:
+      proxy:
+        # Adresse fixe : nginx de chaque site ne croit X-Forwarded-For que venant d'elle
+        ipv4_address: 172.30.0.2
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  # Réseau partagé avec les sites de la VM (prod et recette), créé par cette stack
+  proxy:
+    name: proxy
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  letsencrypt:

@@ -1,0 +1,34 @@
+- name: GRIDBOOK | Vérifier la structure de la branche
+  ansible.builtin.stat:
+    path: "{{ ansistrano_release_path }}/{{ item }}"
+  loop:
+    - backend/Dockerfile
+    - frontend/Dockerfile
+    - frontend/nginx/nginx.conf
+  register: gridbook_layout
+
+- name: GRIDBOOK | La branche doit avoir backend/ et frontend/
+  ansible.builtin.assert:
+    that: gridbook_layout.results | map(attribute='stat.exists') | min
+    fail_msg: >-
+      La branche {{ gridbook_branch }} n'a pas backend/Dockerfile, frontend/Dockerfile et
+      frontend/nginx/nginx.conf (ancienne structure ?). Release abandonnée, rien n'a changé.
+    quiet: true
+
+# nginx ne croit X-Forwarded-For que venant de Traefik (172.30.0.2) : sans cela tous les
+# visiteurs auraient l'adresse de Traefik et partageraient la même limite de débit.
+- name: "GRIDBOOK | nginx : adresse réelle du visiteur transmise par Traefik"
+  ansible.builtin.blockinfile:
+    path: "{{ ansistrano_release_path }}/frontend/nginx/nginx.conf"
+    insertafter: '^\s*server_name '
+    marker: "    # {mark} ajouté au déploiement (Ansible) : adresse réelle via Traefik"
+    block: |2
+          set_real_ip_from 172.30.0.2/32;
+          real_ip_header X-Forwarded-For;
+          real_ip_recursive on;
+
+- name: "GRIDBOOK | Fichier compose de la release (nom propre au déploiement : le docker-compose.yml du dépôt GridBook n'est jamais utilisé)"
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../templates/site-compose.yml.j2"
+    dest: "{{ ansistrano_release_path }}/{{ gridbook_compose_file }}"
+    mode: "0644"

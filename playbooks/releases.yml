@@ -1,0 +1,22 @@
+# Liste les releases de chaque VM et celle en service.
+#   ansible-playbook playbooks/releases.yml -e app_env=prod
+- name: Releases GridBook {{ app_env }}
+  hosts: gridbook
+  gather_facts: false
+  tasks:
+    - name: GRIDBOOK | Releases
+      ansible.builtin.find:
+        paths: "{{ gridbook_root }}/{{ app_env }}/releases"
+        file_type: directory
+      register: gridbook_releases
+
+    - name: GRIDBOOK | Release en service
+      ansible.builtin.stat:
+        path: "{{ gridbook_root }}/{{ app_env }}/current"
+      register: gridbook_current
+
+    - name: GRIDBOOK | État
+      ansible.builtin.debug:
+        msg:
+          en_service: "{{ gridbook_current.stat.lnk_target | default('aucune') | basename }}"
+          releases: "{{ gridbook_releases.files | map(attribute='path') | map('basename') | sort | reverse | list }}"

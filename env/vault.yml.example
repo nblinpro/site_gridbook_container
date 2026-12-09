@@ -1,0 +1,15 @@
+# Copier en env/prod.vault.yml et env/recette.vault.yml, remplir, puis chiffrer :
+#   ansible-vault encrypt env/prod.vault.yml env/recette.vault.yml
+# URL Supabase (Session pooler) : encoder @ en %40, ? en %3F, $ en %24 dans le mot de passe
+database_url: "postgresql+psycopg://postgres.<ref>:<mot_de_passe>@aws-1-<région>.pooler.supabase.com:5432/postgres?sslmode=require"
+database_url_secours: "postgresql+psycopg://postgres.<ref>:<mot_de_passe>@aws-1-<région>.pooler.supabase.com:5432/postgres?sslmode=require"
+# python3 -c "import secrets; print(secrets.token_urlsafe(48))" ; identique sur les deux VM
+jwt_secret_key: "change_me"
+admin_password: "change_me"
+test_user_password: ""          # vide en production
+smtp_host: ""
+smtp_user: ""
+smtp_password: ""
+smtp_from: ""
+openf1_username: ""
+openf1_password: ""
